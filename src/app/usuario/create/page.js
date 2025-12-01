@@ -21,9 +21,9 @@ export default function CreateUserPage() {
   const [loading, setLoading] = useState(false);
 
   const usuarioTipos = [
-    "USUARIO",
+    "CLIENTE",
     "ORGANIZADOR",
-    "ADM"
+    "ADMINISTRADOR"
   ];
 
   function handleChange(e) {

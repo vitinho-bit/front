@@ -62,7 +62,7 @@ export default function LoginPage() {
 
         {/* Mensagem da API */}
         {apiMessage && (
-          <p className="text-red-400 text-center mb-4">{apiMessage}</p>
+          <p className="text-green-400 text-center mb-4">{apiMessage}</p>
         )}
 
         {/* EMAIL */}

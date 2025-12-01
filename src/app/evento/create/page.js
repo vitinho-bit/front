@@ -30,7 +30,20 @@ export default function CreateEventoPage() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm({ ...form, [name]: value });
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  // Converte datetime-local (YYYY-MM-DDTHH:mm) -> dd/MM/yyyy HH:mm
+  const formatDate = (dateString) => {
+    if (!dateString) return null;
+    const date = new Date(dateString);
+    if (Number.isNaN(date.getTime())) return null;
+    const dia = String(date.getDate()).padStart(2, "0");
+    const mes = String(date.getMonth() + 1).padStart(2, "0");
+    const ano = date.getFullYear();
+    const horas = String(date.getHours()).padStart(2, "0");
+    const minutos = String(date.getMinutes()).padStart(2, "0");
+    return `${dia}/${mes}/${ano} ${horas}:${minutos}`;
   };
 
   const handleSubmit = async (e) => {
@@ -38,12 +51,46 @@ export default function CreateEventoPage() {
     setLoading(true);
     setErrors({});
 
-    try {
-      await axios.post("http://localhost:8080/api/v1/evento", {
-        ...form,
-        dataInicio: form.dataInicio + ":00",
-        dataFinal: form.dataFinal + ":00",
+    // Validação básica no front para evitar 400 por campos obrigatórios
+    const frontErrors = {};
+    if (!form.nome.trim()) frontErrors.nome = "O nome é obrigatório";
+    if (!form.descricao.trim()) frontErrors.descricao = "A descrição é obrigatória";
+    if (!form.tipo) frontErrors.tipo = "O tipo é obrigatório";
+    if (!form.local.trim()) frontErrors.local = "O local é obrigatório";
+    if (!form.dataInicio) frontErrors.dataInicio = "A data de início é obrigatória";
+    if (!form.dataFinal) frontErrors.dataFinal = "A data de término é obrigatória";
+
+    if (Object.keys(frontErrors).length) {
+      setErrors(frontErrors);
+      setLoading(false);
+      return;
+    }
+
+    const formattedInicio = formatDate(form.dataInicio);
+    const formattedFinal = formatDate(form.dataFinal);
+
+    if (!formattedInicio || !formattedFinal) {
+      setErrors({
+        dataInicio: formattedInicio ? undefined : "Formato de data inválido",
+        dataFinal: formattedFinal ? undefined : "Formato de data inválido",
       });
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const payload = {
+        nome: form.nome,
+        descricao: form.descricao,
+        tipo: form.tipo, // enum as string, backend maps to EventoEnum
+        local: form.local,
+        dataInicio: formattedInicio,
+        dataFinal: formattedFinal,
+        linkEvento: form.linkEvento || null,
+        linkImagem: form.linkImagem || null,
+      };
+
+      await axios.post("http://localhost:8080/api/v1/evento", payload);
 
       alert("Evento cadastrado com sucesso!");
       setForm({
@@ -57,8 +104,13 @@ export default function CreateEventoPage() {
         linkImagem: "",
       });
     } catch (error) {
+      console.error(error);
+      // Backend validation structure: { status:400, message:"Erro de validação", errors: { campo: "msg" } }
       if (error.response?.data?.errors) {
         setErrors(error.response.data.errors);
+      } else if (error.response?.data?.message) {
+        // mensagem geral do backend
+        alert(error.response.data.message);
       } else {
         alert("Erro ao cadastrar evento.");
       }
@@ -70,11 +122,9 @@ export default function CreateEventoPage() {
   return (
     <div className="min-h-screen bg-gray-900 text-white p-6 flex justify-center">
       <div className="w-full max-w-2xl bg-gray-800 bg-opacity-40 backdrop-blur-xl p-8 rounded-2xl border border-gray-700 shadow-xl">
-
         <h1 className="text-3xl font-bold mb-6 text-center">Cadastrar Evento</h1>
 
         <form className="space-y-5" onSubmit={handleSubmit}>
-          
           {/* Nome */}
           <div>
             <label className="block font-semibold mb-1">Nome</label>
@@ -97,9 +147,7 @@ export default function CreateEventoPage() {
               onChange={handleChange}
               className="w-full p-3 rounded-md bg-gray-900 bg-opacity-50 border border-gray-600 h-24 focus:border-indigo-500 outline-none"
             />
-            {errors.descricao && (
-              <p className="text-red-400 text-sm">{errors.descricao}</p>
-            )}
+            {errors.descricao && <p className="text-red-400 text-sm">{errors.descricao}</p>}
           </div>
 
           {/* Tipo */}
@@ -145,9 +193,7 @@ export default function CreateEventoPage() {
                 onChange={handleChange}
                 className="w-full p-3 rounded-md bg-gray-900 bg-opacity-50 border border-gray-600 focus:border-indigo-500 outline-none"
               />
-              {errors.dataInicio && (
-                <p className="text-red-400 text-sm">{errors.dataInicio}</p>
-              )}
+              {errors.dataInicio && <p className="text-red-400 text-sm">{errors.dataInicio}</p>}
             </div>
 
             <div>
@@ -159,9 +205,7 @@ export default function CreateEventoPage() {
                 onChange={handleChange}
                 className="w-full p-3 rounded-md bg-gray-900 bg-opacity-50 border border-gray-600 focus:border-indigo-500 outline-none"
               />
-              {errors.dataFinal && (
-                <p className="text-red-400 text-sm">{errors.dataFinal}</p>
-              )}
+              {errors.dataFinal && <p className="text-red-400 text-sm">{errors.dataFinal}</p>}
             </div>
           </div>
 
