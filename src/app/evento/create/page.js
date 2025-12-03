@@ -17,6 +17,7 @@ export default function CreateEventoPage() {
 
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [successMessage, setSuccessMessage] = useState(""); // nova mensagem de sucesso
 
   const tiposEvento = [
     "CONGRESSO",
@@ -30,69 +31,85 @@ export default function CreateEventoPage() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    setForm({ ...form, [name]: value });
+    setErrors({ ...errors, [name]: "" });
   };
 
-  // Converte datetime-local (YYYY-MM-DDTHH:mm) -> dd/MM/yyyy HH:mm
-  const formatDate = (dateString) => {
-    if (!dateString) return null;
-    const date = new Date(dateString);
-    if (Number.isNaN(date.getTime())) return null;
-    const dia = String(date.getDate()).padStart(2, "0");
-    const mes = String(date.getMonth() + 1).padStart(2, "0");
-    const ano = date.getFullYear();
-    const horas = String(date.getHours()).padStart(2, "0");
-    const minutos = String(date.getMinutes()).padStart(2, "0");
-    return `${dia}/${mes}/${ano} ${horas}:${minutos}`;
+  const formatDate = (datetimeLocal) => {
+    if (!datetimeLocal) return null;
+    const date = new Date(datetimeLocal);
+    const day = String(date.getDate()).padStart(2, "0");
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const year = date.getFullYear();
+    const hours = String(date.getHours()).padStart(2, "0");
+    const minutes = String(date.getMinutes()).padStart(2, "0");
+    return `${day}/${month}/${year} ${hours}:${minutes}`;
+  };
+
+  const verificarConflito = async () => {
+    try {
+      const response = await axios.get("http://localhost:8080/api/v1/evento");
+      const eventosExistentes = response.data;
+
+      const inicioNovo = new Date(form.dataInicio);
+      const fimNovo = new Date(form.dataFinal);
+
+      for (const evento of eventosExistentes) {
+        const inicioExistente = new Date(evento.dataInicio);
+        const fimExistente = new Date(evento.dataFinal);
+
+        const conflita =
+          (inicioNovo >= inicioExistente && inicioNovo <= fimExistente) ||
+          (fimNovo >= inicioExistente && fimNovo <= fimExistente) ||
+          (inicioNovo <= inicioExistente && fimNovo >= fimExistente);
+
+        if (conflita) return true;
+      }
+
+      return false;
+    } catch (error) {
+      console.log("Erro ao verificar conflito de datas");
+      return false;
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setErrors({});
+    setSuccessMessage("");
 
-    // Validação básica no front para evitar 400 por campos obrigatórios
-    const frontErrors = {};
-    if (!form.nome.trim()) frontErrors.nome = "O nome é obrigatório";
-    if (!form.descricao.trim()) frontErrors.descricao = "A descrição é obrigatória";
-    if (!form.tipo) frontErrors.tipo = "O tipo é obrigatório";
-    if (!form.local.trim()) frontErrors.local = "O local é obrigatório";
-    if (!form.dataInicio) frontErrors.dataInicio = "A data de início é obrigatória";
-    if (!form.dataFinal) frontErrors.dataFinal = "A data de término é obrigatória";
+    // Validação
+    const newErrors = {};
+    if (!form.nome.trim()) newErrors.nome = "O nome deve ser preenchido";
+    if (!form.descricao.trim()) newErrors.descricao = "A descrição deve ser preenchida";
+    if (!form.tipo) newErrors.tipo = "O tipo do evento deve ser preenchido";
+    if (!form.local.trim()) newErrors.local = "O local deve ser preenchido";
+    if (!form.dataInicio) newErrors.dataInicio = "A data de início deve ser preenchida";
+    if (!form.dataFinal) newErrors.dataFinal = "A data de término deve ser preenchida";
 
-    if (Object.keys(frontErrors).length) {
-      setErrors(frontErrors);
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
       setLoading(false);
       return;
     }
 
-    const formattedInicio = formatDate(form.dataInicio);
-    const formattedFinal = formatDate(form.dataFinal);
+    const conflito = await verificarConflito();
 
-    if (!formattedInicio || !formattedFinal) {
-      setErrors({
-        dataInicio: formattedInicio ? undefined : "Formato de data inválido",
-        dataFinal: formattedFinal ? undefined : "Formato de data inválido",
-      });
+    if (conflito) {
+      alert("❌ Esta data já está ocupada por outro evento!");
       setLoading(false);
       return;
     }
 
     try {
-      const payload = {
-        nome: form.nome,
-        descricao: form.descricao,
-        tipo: form.tipo, // enum as string, backend maps to EventoEnum
-        local: form.local,
-        dataInicio: formattedInicio,
-        dataFinal: formattedFinal,
-        linkEvento: form.linkEvento || null,
-        linkImagem: form.linkImagem || null,
-      };
+      await axios.post("http://localhost:8080/api/v1/evento", {
+        ...form,
+        dataInicio: formatDate(form.dataInicio),
+        dataFinal: formatDate(form.dataFinal),
+      });
 
-      await axios.post("http://localhost:8080/api/v1/evento", payload);
-
-      alert("Evento cadastrado com sucesso!");
+      setSuccessMessage("🎉 Evento cadastrado com sucesso!!");
       setForm({
         nome: "",
         descricao: "",
@@ -103,14 +120,15 @@ export default function CreateEventoPage() {
         linkEvento: "",
         linkImagem: "",
       });
+
+      // remove a mensagem de sucesso após 4 segundos
+      setTimeout(() => setSuccessMessage(""), 4000);
+
     } catch (error) {
-      console.error(error);
-      // Backend validation structure: { status:400, message:"Erro de validação", errors: { campo: "msg" } }
       if (error.response?.data?.errors) {
         setErrors(error.response.data.errors);
       } else if (error.response?.data?.message) {
-        // mensagem geral do backend
-        alert(error.response.data.message);
+        alert(`Erro ao cadastrar evento: ${error.response.data.message}`);
       } else {
         alert("Erro ao cadastrar evento.");
       }
@@ -121,11 +139,18 @@ export default function CreateEventoPage() {
 
   return (
     <div className="min-h-screen bg-gray-900 text-white p-6 flex justify-center">
-      <div className="w-full max-w-2xl bg-gray-800 bg-opacity-40 backdrop-blur-xl p-8 rounded-2xl border border-gray-700 shadow-xl">
+      <div className="w-full max-w-2xl bg-gray-800 bg-opacity-40 backdrop-blur-xl p-8 rounded-2xl border border-gray-700 shadow-xl relative">
         <h1 className="text-3xl font-bold mb-6 text-center">Cadastrar Evento</h1>
 
+        {/* Mensagem de sucesso */}
+        {successMessage && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-green-600 text-white font-semibold px-6 py-3 rounded-lg shadow-lg animate-fadeInOut">
+            {successMessage}
+          </div>
+        )}
+
         <form className="space-y-5" onSubmit={handleSubmit}>
-          {/* Nome */}
+          {/* Campos do formulário */}
           <div>
             <label className="block font-semibold mb-1">Nome</label>
             <input
@@ -138,7 +163,6 @@ export default function CreateEventoPage() {
             {errors.nome && <p className="text-red-400 text-sm">{errors.nome}</p>}
           </div>
 
-          {/* Descrição */}
           <div>
             <label className="block font-semibold mb-1">Descrição</label>
             <textarea
@@ -150,7 +174,6 @@ export default function CreateEventoPage() {
             {errors.descricao && <p className="text-red-400 text-sm">{errors.descricao}</p>}
           </div>
 
-          {/* Tipo */}
           <div>
             <label className="block font-semibold mb-1">Tipo</label>
             <select
@@ -161,15 +184,12 @@ export default function CreateEventoPage() {
             >
               <option value="">Selecione...</option>
               {tiposEvento.map((tipo) => (
-                <option key={tipo} value={tipo}>
-                  {tipo}
-                </option>
+                <option key={tipo} value={tipo}>{tipo}</option>
               ))}
             </select>
             {errors.tipo && <p className="text-red-400 text-sm">{errors.tipo}</p>}
           </div>
 
-          {/* Local */}
           <div>
             <label className="block font-semibold mb-1">Local</label>
             <input
@@ -182,7 +202,6 @@ export default function CreateEventoPage() {
             {errors.local && <p className="text-red-400 text-sm">{errors.local}</p>}
           </div>
 
-          {/* Datas */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block font-semibold mb-1">Data Início</label>
@@ -209,7 +228,6 @@ export default function CreateEventoPage() {
             </div>
           </div>
 
-          {/* Link do Evento */}
           <div>
             <label className="block font-semibold mb-1">Link do Evento</label>
             <input
@@ -221,7 +239,6 @@ export default function CreateEventoPage() {
             />
           </div>
 
-          {/* Link da Imagem */}
           <div>
             <label className="block font-semibold mb-1">Link da Imagem</label>
             <input
@@ -233,7 +250,6 @@ export default function CreateEventoPage() {
             />
           </div>
 
-          {/* Botão */}
           <button
             type="submit"
             disabled={loading}
@@ -243,6 +259,19 @@ export default function CreateEventoPage() {
           </button>
         </form>
       </div>
+
+      <style jsx>{`
+        .animate-fadeInOut {
+          animation: fadeInOut 4s ease forwards;
+        }
+
+        @keyframes fadeInOut {
+          0% { opacity: 0; transform: translateY(-20px); }
+          10% { opacity: 1; transform: translateY(0); }
+          90% { opacity: 1; transform: translateY(0); }
+          100% { opacity: 0; transform: translateY(-20px); }
+        }
+      `}</style>
     </div>
   );
 }

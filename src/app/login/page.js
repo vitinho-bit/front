@@ -4,8 +4,11 @@ import { useState } from "react";
 import axios from "axios";
 import { Mail, Lock } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
+  const router = useRouter();
+
   const [form, setForm] = useState({ email: "", senha: "" });
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
@@ -27,18 +30,45 @@ export default function LoginPage() {
         form
       );
 
+      const { token, email, role } = response.data;
+
+      // 👉 Salvar no localStorage
+      localStorage.setItem("token", token);
+      localStorage.setItem("email", email);
+      localStorage.setItem("role", role);
+
       setApiMessage("Login realizado com sucesso!");
 
+      // 👉 Redirecionar após logar
+      setTimeout(() => {
+        router.push("/");
+      }, 1000);
+
     } catch (err) {
-      console.log(err);
+      console.log("ERRO LOGIN:", err);
 
-      if (err.response?.data?.errors) {
-        setErrors(err.response.data.errors);
+      // --> SEMPRE cria uma mensagem
+      let finalMessage = "❌ Erro ao realizar login";
+
+      if (err.response) {
+        const { status, data } = err.response;
+
+        if (status === 404) finalMessage = "❌ Usuário não cadastrado";
+        if (status === 401) finalMessage = "❌ Verifique se seu email/senha estão corretos";
+
+        // Erros específicos
+        if (data?.errors) {
+          setErrors(data.errors);
+        }
+
+        // Mensagem simples da API
+        if (data?.message) {
+          finalMessage = data.message;
+        }
       }
 
-      if (err.response?.data?.message) {
-        setApiMessage(err.response.data.message);
-      }
+      setApiMessage(finalMessage);
+
     } finally {
       setLoading(false);
     }
@@ -111,7 +141,7 @@ export default function LoginPage() {
           {loading ? "Entrando..." : "Entrar"}
         </button>
 
-        {/* BOTÃO CADASTRO — ADICIONADO AQUI */}
+        {/* BOTÃO CADASTRO */}
         <Link
           href="/usuario/create"
           className="
@@ -122,7 +152,7 @@ export default function LoginPage() {
           Cadastrar-se
         </Link>
 
-        {/* Link de voltar */}
+        {/* Voltar */}
         <div className="text-center mt-4">
           <Link href="/" className="text-indigo-400 hover:underline">
             Voltar para Home
